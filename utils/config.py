@@ -184,14 +184,15 @@ def load_accounts_config() -> list[AccountConfig] | None:
 				print(f'ERROR: Account {i + 1} configuration format is incorrect')
 				return None
 
-			if not account_dict.get('username') or not account_dict.get('password'):
+			has_pat = bool(account_dict.get('access_token'))
+			if not has_pat and (not account_dict.get('username') or not account_dict.get('password')):
 				if 'cookies' in account_dict:
 					print(
 						f'ERROR: Account {i + 1} uses cookies authentication, which is no longer supported. '
 						'Please use username and password instead'
 					)
 				else:
-					print(f'ERROR: Account {i + 1} missing required fields (username, password)')
+					print(f'ERROR: Account {i + 1} missing required fields (username, password or access_token)')
 				return None
 
 			if 'name' in account_dict and not account_dict['name']:
