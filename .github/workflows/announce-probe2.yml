@@ -1,0 +1,47 @@
+name: Announce Probe
+on:
+  workflow_dispatch:
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Grab bundles
+        run: |
+          pip install playwright
+          playwright install chromium --with-deps
+          cat > /tmp/grab.py << 'PYEOF'
+import re, asyncio
+from playwright.async_api import async_playwright
+
+async def main():
+    async with async_playwright() as p:
+        browser = await p.chromium.launch(headless=True)
+        page = await browser.new_page()
+        await page.goto("https://api.anthropic.com", wait_until="domcontentloaded", timeout=40000)
+        await page.wait_for_timeout(6000)
+        html = await page.content()
+        js = set(re.findall(r'src="([^"]+\.js[^"]*)"', html))
+        print("JS files:", list(js)[:10])
+        routes = set()
+        for u in js:
+            full = u if u.startswith("http") else "https://api.anthropic.com" + ("" if u.startswith("/") else "/") + u
+            try:
+                body = await page.evaluate("async (u) => { const r = await fetch(u); return await r.text(); }", full)
+                found = re.findall(r'["\'](api/[a-zA-Z0-9_/\-]+)["\']', body)
+                routes.update(found)
+                print(full[-60:], "->", len(found), "routes")
+            except Exception as e:
+                print("ERR", full[-50:], str(e)[:60])
+        print("=== ALL ROUTES ===")
+        for rt in sorted(routes):
+            print(rt)
+        await browser.close()
+
+asyncio.run(main())
+
+PYEOF
+          python3 /tmp/grab.py
