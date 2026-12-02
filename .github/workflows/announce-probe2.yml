@@ -13,35 +13,5 @@ jobs:
         run: |
           pip install playwright
           playwright install chromium --with-deps
-          cat > /tmp/grab.py << 'PYEOF'
-import re, asyncio
-from playwright.async_api import async_playwright
-
-async def main():
-    async with async_playwright() as p:
-        browser = await p.chromium.launch(headless=True)
-        page = await browser.new_page()
-        await page.goto("https://api.anthropic.com", wait_until="domcontentloaded", timeout=40000)
-        await page.wait_for_timeout(6000)
-        html = await page.content()
-        js = set(re.findall(r'src="([^"]+\.js[^"]*)"', html))
-        print("JS files:", list(js)[:10])
-        routes = set()
-        for u in js:
-            full = u if u.startswith("http") else "https://api.anthropic.com" + ("" if u.startswith("/") else "/") + u
-            try:
-                body = await page.evaluate("async (u) => { const r = await fetch(u); return await r.text(); }", full)
-                found = re.findall(r'["\'](api/[a-zA-Z0-9_/\-]+)["\']', body)
-                routes.update(found)
-                print(full[-60:], "->", len(found), "routes")
-            except Exception as e:
-                print("ERR", full[-50:], str(e)[:60])
-        print("=== ALL ROUTES ===")
-        for rt in sorted(routes):
-            print(rt)
-        await browser.close()
-
-asyncio.run(main())
-
-PYEOF
+          echo "aW1wb3J0IHJlLCBhc3luY2lvCmZyb20gcGxheXdyaWdodC5hc3luY19hcGkgaW1wb3J0IGFzeW5jX3BsYXl3cmlnaHQKCmFzeW5jIGRlZiBtYWluKCk6CiAgICBhc3luYyB3aXRoIGFzeW5jX3BsYXl3cmlnaHQoKSBhcyBwOgogICAgICAgIGJyb3dzZXIgPSBhd2FpdCBwLmNocm9taXVtLmxhdW5jaChoZWFkbGVzcz1UcnVlKQogICAgICAgIHBhZ2UgPSBhd2FpdCBicm93c2VyLm5ld19wYWdlKCkKICAgICAgICBhd2FpdCBwYWdlLmdvdG8oImh0dHBzOi8vYXBpLmFudGhyb3BpYy5jb20iLCB3YWl0X3VudGlsPSJkb21jb250ZW50bG9hZGVkIiwgdGltZW91dD00MDAwMCkKICAgICAgICBhd2FpdCBwYWdlLndhaXRfZm9yX3RpbWVvdXQoNjAwMCkKICAgICAgICBodG1sID0gYXdhaXQgcGFnZS5jb250ZW50KCkKICAgICAgICBqcyA9IHNldChyZS5maW5kYWxsKHInc3JjPSIoW14iXStcLmpzW14iXSopIicsIGh0bWwpKQogICAgICAgIHByaW50KCJKUyBmaWxlczoiLCBsaXN0KGpzKVs6MTBdKQogICAgICAgIHJvdXRlcyA9IHNldCgpCiAgICAgICAgZm9yIHUgaW4ganM6CiAgICAgICAgICAgIGZ1bGwgPSB1IGlmIHUuc3RhcnRzd2l0aCgiaHR0cCIpIGVsc2UgImh0dHBzOi8vYXBpLmFudGhyb3BpYy5jb20iICsgKCIiIGlmIHUuc3RhcnRzd2l0aCgiLyIpIGVsc2UgIi8iKSArIHUKICAgICAgICAgICAgdHJ5OgogICAgICAgICAgICAgICAgYm9keSA9IGF3YWl0IHBhZ2UuZXZhbHVhdGUoImFzeW5jICh1KSA9PiB7IGNvbnN0IHIgPSBhd2FpdCBmZXRjaCh1KTsgcmV0dXJuIGF3YWl0IHIudGV4dCgpOyB9IiwgZnVsbCkKICAgICAgICAgICAgICAgIGZvdW5kID0gcmUuZmluZGFsbChyJ1siXCddKGFwaS9bYS16QS1aMC05Xy9cLV0rKVsiXCddJywgYm9keSkKICAgICAgICAgICAgICAgIHJvdXRlcy51cGRhdGUoZm91bmQpCiAgICAgICAgICAgICAgICBwcmludChmdWxsWy02MDpdLCAiLT4iLCBsZW4oZm91bmQpLCAicm91dGVzIikKICAgICAgICAgICAgZXhjZXB0IEV4Y2VwdGlvbiBhcyBlOgogICAgICAgICAgICAgICAgcHJpbnQoIkVSUiIsIGZ1bGxbLTUwOl0sIHN0cihlKVs6NjBdKQogICAgICAgIHByaW50KCI9PT0gQUxMIFJPVVRFUyA9PT0iKQogICAgICAgIGZvciBydCBpbiBzb3J0ZWQocm91dGVzKToKICAgICAgICAgICAgcHJpbnQocnQpCiAgICAgICAgYXdhaXQgYnJvd3Nlci5jbG9zZSgpCgphc3luY2lvLnJ1bihtYWluKCkpCg==" | base64 -d > /tmp/grab.py
           python3 /tmp/grab.py
