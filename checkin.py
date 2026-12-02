@@ -316,7 +316,11 @@ async def check_in_account(account: AccountConfig, account_index: int, app_confi
 			'Sec-Fetch-Site': 'same-origin',
 		}
 
-		auth_headers = login_with_password(client, account_name, provider_config, account)
+		if account.access_token:
+			print(f'[INFO] {account_name}: Using PAT access token (nap_) direct auth')
+			auth_headers = {'Authorization': f'Bearer {account.access_token}'}
+		else:
+			auth_headers = login_with_password(client, account_name, provider_config, account)
 		if auth_headers is None:
 			return False, None, None
 		headers.update(auth_headers)

@@ -139,10 +139,11 @@ class AppConfig:
 class AccountConfig:
 	"""账号配置"""
 
-	username: str
-	password: str
+	username: str = ''
+	password: str = ''
 	provider: str = 'anyrouter'
 	name: str | None = None
+	access_token: str | None = None  # nap_ 开头的个人访问令牌(PAT)，配置后免账密登录
 
 	@classmethod
 	def from_dict(cls, data: dict, index: int) -> 'AccountConfig':
@@ -151,10 +152,11 @@ class AccountConfig:
 		name = data.get('name', f'Account {index + 1}')
 
 		return cls(
-			username=str(data['username']),
-			password=str(data['password']),
+			username=str(data.get('username', '')),
+			password=str(data.get('password', '')),
 			provider=provider,
 			name=name if name else None,
+			access_token=data.get('access_token') or None,
 		)
 
 	def get_display_name(self, index: int) -> str:
