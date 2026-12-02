@@ -4,42 +4,43 @@ on:
 jobs:
   probe:
     runs-on: ubuntu-latest
+    timeout-minutes: 8
     steps:
-      - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Install deps
+      - name: Grab frontend bundles and grep API routes
         run: |
-          pip install playwright
-          playwright install chromium --with-deps
-      - name: Dump all API routes from frontend bundle
-        env:
-          ACCOUNTS: ${{ secrets.ANYROUTER_ACCOUNTS }}
-        run: |
+          set -e
+          # 直接拉首页html找js bundle地址(curl即可,首页无WAF? 有WAF——用playwright只拿html)
+          pip install playwright && playwright install chromium --with-deps
           python3 << 'PYEOF'
-          import os, re, asyncio
+          import re, asyncio
           from playwright.async_api import async_playwright
           async def main():
               async with async_playwright() as p:
                   browser = await p.chromium.launch(headless=True)
-                  ctx = await browser.new_context()
-                  page = await ctx.new_page()
-                  js_urls = []
-                  page.on("response", lambda resp: js_urls.append(resp.url) if resp.url.endswith('.js') else None)
-                  await page.goto("https://anyrouter.top", wait_until="networkidle", timeout=60000)
-                  await page.wait_for_timeout(5000)
-                  print("JS bundles:", len(js_urls))
-                  all_routes = set()
-                  for url in js_urls:
+                  page = await browser.new_page()
+                  await page.goto("https://anyrouter.top", wait_until="domcontentloaded", timeout=40000)
+                  await page.wait_for_timeout(6000)
+                  html = await page.content()
+                  js = set(re.findall(r'src="([^"]+\.js[^"]*)"', html))
+                  print("JS files:", js)
+                  routes = set()
+                  for u in js:
+                      full = u if u.startswith('http') else 'https://api.anthropic.com/' + u.lstrip('/')
+                      # 域名修正
+                      m = re.match(r'(https?://[^/]+)/', 'https://api.anthropic.com/')
                       try:
-                          body = await page.evaluate("""async (u) => (await fetch(u)).text()""", url)
-                          routes = re.findall(r'["\'/]((?:api|v1)/[a-zA-Z0-9_/\-]+)', body)
-                          all_routes.update(routes)
+                          body = await page.evaluate("""async (u) => { const r = await fetch(u); return await r.text(); }""", full)
+                          found = re.findall(r'["'\''](api/[a-zA-Z0-9_/\-]+)["'\'']', body)
+                          routes.update(found)
+                          print(f"{full[-60:]} -> {len(found)} routes")
                       except Exception as e:
-                          print("ERR", url[:80], str(e)[:50])
-                  for rt in sorted(all_routes):
-                      print("ROUTE:", rt)
+                          print("ERR", full[-50:], str(e)[:60])
+                  print("=== ALL ROUTES ===")
+                  for rt in sorted(routes):
+                      print(rt)
                   await browser.close()
           asyncio.run(main())
           PYEOF
