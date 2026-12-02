@@ -5,24 +5,16 @@ jobs:
   probe:
     runs-on: ubuntu-latest
     steps:
-      - name: Read site notices with PAT
+      - name: Read site notices
         env:
           ACCOUNTS: ${{ secrets.ANYROUTER_ACCOUNTS }}
         run: |
-          # 从secret(JSON数组)提取nap_令牌
           PAT=$(echo "$ACCOUNTS" | grep -o 'nap_[A-Za-z0-9]*' | head -1)
-          echo "PAT: ${PAT:0:8}..."
-          for host in "www.order.me" "order.me"; do
-            echo "=== https://$host/api/notice ==="
-            curl -s --max-time 20 "https://$host/api/notice" \
+          for path in "/api/notice" "/api/about" "/api/home_page_content" "/api/status"; do
+            echo "=== $path ==="
+            curl -s --max-time 20 "https://anyrouter.top$path" \
               -H "Authorization: Bearer $PAT" \
               -H "User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/126.0" \
-              -H "Accept: application/json" --compressed -w "\n[HTTP %{http_code}]\n" | head -c 2000
-            echo ""
-            echo "=== https://$host/api/about ==="
-            curl -s --max-time 20 "https://$host/api/about" \
-              -H "Authorization: Bearer $PAT" \
-              -H "User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/126.0" \
-              -H "Accept: application/json" --compressed -w "\n[HTTP %{http_code}]\n" | head -c 2000
+              -H "Accept: application/json" --compressed -w "\n[HTTP %{http_code}]\n" | head -c 3000
             echo ""
           done
