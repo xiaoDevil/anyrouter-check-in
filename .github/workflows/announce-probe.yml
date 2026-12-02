@@ -13,38 +13,33 @@ jobs:
         run: |
           pip install playwright
           playwright install chromium --with-deps
-      - name: Probe timeline auth
+      - name: Dump all API routes from frontend bundle
         env:
           ACCOUNTS: ${{ secrets.ANYROUTER_ACCOUNTS }}
         run: |
           python3 << 'PYEOF'
-          import os, re, asyncio, json
+          import os, re, asyncio
           from playwright.async_api import async_playwright
-          PAT = re.search(r'nap_[A-Za-z0-9]+', os.environ['ACCOUNTS']).group(0)
-          # 从ACCOUNTS提取user id(如果有)
-          m = re.search(r'"user(?:_id)?":\s*"?(\d+)"?', os.environ['ACCOUNTS'])
-          UID = m.group(1) if m else "1"
           async def main():
               async with async_playwright() as p:
                   browser = await p.chromium.launch(headless=True)
                   ctx = await browser.new_context()
                   page = await ctx.new_page()
-                  await page.goto("https://anyrouter.top", wait_until="domcontentloaded", timeout=45000)
-                  await page.wait_for_timeout(9000)
-                  # 尝试不同header组合打 /api/user/timeline
-                  variants = [
-                      ("PAT only", {"Authorization": "Bearer " + PAT}),
-                      ("PAT+uid", {"Authorization": "Bearer " + PAT, "new-api-user": UID}),
-                      ("PAT+uid+noBearer", {"new-api-user": UID, "X-Auth-Token": PAT}),
-                  ]
-                  for name, headers in variants:
-                      r = await page.evaluate("""async (args) => {
-                          const [path, hdrs] = args;
-                          const resp = await fetch(path, {headers: hdrs, credentials: 'include'});
-                          return resp.status + '|' + (await resp.text()).slice(0, 600);
-                      }""", ["/api/user/timeline", headers])
-                      print(f"--- {name} ---")
-                      print(r[:650])
+                  js_urls = []
+                  page.on("response", lambda resp: js_urls.append(resp.url) if resp.url.endswith('.js') else None)
+                  await page.goto("https://anyrouter.top", wait_until="networkidle", timeout=60000)
+                  await page.wait_for_timeout(5000)
+                  print("JS bundles:", len(js_urls))
+                  all_routes = set()
+                  for url in js_urls:
+                      try:
+                          body = await page.evaluate("""async (u) => (await fetch(u)).text()""", url)
+                          routes = re.findall(r'["\'/]((?:api|v1)/[a-zA-Z0-9_/\-]+)', body)
+                          all_routes.update(routes)
+                      except Exception as e:
+                          print("ERR", url[:80], str(e)[:50])
+                  for rt in sorted(all_routes):
+                      print("ROUTE:", rt)
                   await browser.close()
           asyncio.run(main())
           PYEOF
