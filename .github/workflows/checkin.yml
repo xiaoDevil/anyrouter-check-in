@@ -1,7 +1,8 @@
 name: AnyRouter 自动签到
 on:
   schedule:
-    - cron: '0 */6 * * *'
+    - cron: '17 */6 * * *'   # 错峰整点(GitHub整点任务积压严重会丢调度)
+    - cron: '43 3 * * *'     # 双保险兜底时段
   workflow_dispatch:
 
 jobs:
